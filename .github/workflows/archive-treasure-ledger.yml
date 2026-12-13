@@ -1,0 +1,75 @@
+name: 归档 Treasure Ledger 旧版
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archive-treasure-ledger
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const repo = context.repo
+            const ref = context.sha
+            const publishedPath = 'plugins/TreasureLedger'
+            const legacyPath = 'legacy/TreasureLedger'
+            const read = async path => (await github.rest.repos.getContent({ ...repo, ref, path })).data
+            const [index, published, legacy] = await Promise.all([
+              read('repo.json'),
+              read(publishedPath),
+              read(legacyPath)
+            ])
+            const plugins = JSON.parse(Buffer.from(index.content, 'base64').toString('utf8'))
+            const current = plugins.find(plugin => plugin.InternalName === 'TreasureLedger')?.AssemblyVersion
+            const isVersion = item => item.type === 'dir' && /^\d+(?:\.\d+){3}$/.test(item.name)
+            if (!published.some(item => isVersion(item) && item.name === current)) {
+              throw new Error('repo.json 中的 TreasureLedger 版本与发布目录不符')
+            }
+
+            const compare = new Intl.Collator('en', { numeric: true }).compare
+            const previous = new Map()
+            for (const item of [...legacy, ...published]) {
+              if (isVersion(item) && compare(item.name, current) < 0) {
+                previous.set(item.name, item.sha)
+              }
+            }
+            const keep = [...previous.keys()].sort((a, b) => compare(b, a)).slice(0, 2)
+            const changes = []
+            for (const item of published) {
+              if (previous.has(item.name) && isVersion(item)) {
+                changes.push({ path: item.path, mode: '040000', type: 'tree', sha: null })
+              }
+            }
+            for (const item of legacy) {
+              if (isVersion(item) && !keep.includes(item.name)) {
+                changes.push({ path: item.path, mode: '040000', type: 'tree', sha: null })
+              }
+            }
+            for (const name of keep) {
+              const sha = previous.get(name)
+              if (!legacy.some(item => item.name === name && item.sha === sha)) {
+                changes.push({ path: legacyPath + '/' + name, mode: '040000', type: 'tree', sha })
+              }
+            }
+            if (!changes.length) return
+
+            const git = github.rest.git
+            const { data: base } = await git.getTree({ ...repo, tree_sha: ref })
+            const { data: tree } = await git.createTree({ ...repo, base_tree: base.sha, tree: changes })
+            const { data: commit } = await git.createCommit({
+              ...repo,
+              message: '归档 Treasure Ledger ' + current + ' 之前的两个版本',
+              tree: tree.sha,
+              parents: [ref]
+            })
+            await git.updateRef({ ...repo, ref: 'heads/main', sha: commit.sha, force: false })
