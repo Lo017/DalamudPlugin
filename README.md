@@ -21,3 +21,4 @@ https://raw.githubusercontent.com/Lo017/DalamudPlugin/main/repo.json
 | 插件 | 功能 | 源码 |
 | --- | --- | --- |
 | 挖宝账本 TreasureLedger | 国服挖宝记录、工资结算、宝图位置和提醒 | [Lo017/TreasureLedger](https://github.com/Lo017/TreasureLedger) |
+| 多玛一姬 DomanIchihime | 多玛方城战出牌建议、牌效分析和听牌提示 | [Lo017/DomanIchihime](https://github.com/Lo017/DomanIchihime) · [0.1.0.15 对应源码](https://github.com/Lo017/DomanIchihime/tree/ee2c3a12570c1c03f83d245526eefeca020dab3f) |
